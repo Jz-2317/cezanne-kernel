@@ -98,6 +98,9 @@ jobs:
             https://github.com/MiCode/Xiaomi_Kernel_OpenSource.git kernel
           # 去掉 .git，避免 LOCALVERSION_AUTO 把 -g<sha> 拼进版本号
           rm -rf kernel/.git
+          # 留一份原始树：后面「回退编译不过的文件」要从这里取
+          cp -a kernel kernel.orig
+          du -sh kernel.orig
           du -sh kernel
 
       - name: 升级 LTS 到 4.14.${{ inputs.kernel_sublevel }}
@@ -109,6 +112,10 @@ jobs:
           got=$(sed -n 's/^SUBLEVEL *= *//p' kernel/Makefile | head -n1)
           echo "SUBLEVEL=$got"
           [ "$got" = "$KERNEL_SUBLEVEL" ] || { echo "LTS 升级失败"; exit 1; }
+
+      - name: 回退编译不过的文件到 4.14.186（见 scripts/revert_list.txt）
+        if: inputs.kernel_sublevel != '186'
+        run: KERNEL_DIR=./kernel ORIG_DIR=./kernel.orig sh scripts/revert_files.sh
 
       - name: 修复错位补丁（fuzz=0 下的零上下文 hunk）
         if: inputs.kernel_sublevel != '186'
