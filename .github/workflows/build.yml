@@ -113,9 +113,14 @@ jobs:
           echo "SUBLEVEL=$got"
           [ "$got" = "$KERNEL_SUBLEVEL" ] || { echo "LTS 升级失败"; exit 1; }
 
-      - name: 回退编译不过的文件到 4.14.186（见 scripts/revert_list.txt）
+      - name: 逐文件三路合并（上游 357 + 小米改动）
         if: inputs.kernel_sublevel != '186'
-        run: KERNEL_DIR=./kernel ORIG_DIR=./kernel.orig sh scripts/revert_files.sh
+        run: |
+          set -e
+          KERNEL_DIR=./kernel ORIG_DIR=./kernel.orig \
+            LIST=scripts/take_upstream_list.txt \
+            OE=/tmp/patches-414y/openela TAG=v4.14.357-openela \
+            sh scripts/rebase_files.sh
 
       - name: 修复错位补丁（fuzz=0 下的零上下文 hunk）
         if: inputs.kernel_sublevel != '186'
