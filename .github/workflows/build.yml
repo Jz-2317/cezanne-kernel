@@ -131,6 +131,9 @@ jobs:
           git -C KernelSU checkout v0.9.5
           echo "commit count: $(git -C KernelSU rev-list --count HEAD)"
 
+      - name: 校验 Makefile 条件块（打补丁最容易打断 ifeq/endif）
+        run: python3 scripts/check_makefiles.py kernel
+
       - name: 预检 fs/erofs 编译（失败即止，省时间）
         if: env.ENABLE_EROFS == '1'
         run: PRECHECK=1 sh scripts/build.sh
@@ -223,6 +226,29 @@ jobs:
             out/build.log
             out/crc-compare.txt
             out/Module.symvers
+            /tmp/patches-414y/rej-*.txt
+          if-no-files-found: ignore
+
+      - name: 失败现场（Makefile 与构建脚本快照）
+        if: failure()
+        run: |
+          mkdir -p diag
+          cp kernel/scripts/Makefile.build diag/ 2>/dev/null || true
+          cp kernel/Makefile diag/Makefile.kernel 2>/dev/null || true
+          cp kernel/fs/Makefile diag/fs.Makefile 2>/dev/null || true
+          cp kernel/Makefile.build diag/ 2>/dev/null || true
+          wc -l kernel/scripts/Makefile.build kernel/Makefile > diag/lines.txt 2>/dev/null || true
+          grep -c '^endif' kernel/scripts/Makefile.build >> diag/lines.txt 2>/dev/null || true
+          tail -40 kernel/scripts/Makefile.build >> diag/tail.txt 2>/dev/null || true
+          find kernel -name '*.rej' -o -name '*.orig' | head -200 > diag/rejlist.txt || true
+          ls -l diag
+
+      - name: 上传失败现场
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diag
+          path: diag/
           if-no-files-found: ignore
 
       - name: 上传产物
