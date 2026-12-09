@@ -110,6 +110,10 @@ jobs:
           echo "SUBLEVEL=$got"
           [ "$got" = "$KERNEL_SUBLEVEL" ] || { echo "LTS 升级失败"; exit 1; }
 
+      - name: 修复错位补丁（fuzz=0 下的零上下文 hunk）
+        if: inputs.kernel_sublevel != '186'
+        run: python3 scripts/fix_misapplied.py kernel
+
       - name: 修补厂端 Makefile（LTO 下的 duplicate symbol）
         run: sh scripts/patch_vendor.sh
 

@@ -46,7 +46,7 @@ while [ "$n" -lt 336 ]; do
     curl -fsSL --retry 5 --retry-delay 3 -o "$f" \
       "https://cdn.kernel.org/pub/linux/kernel/v4.x/incr/patch-4.14.$n-$m.xz" || die "下载失败: patch-4.14.$n-$m"
   fi
-  xz -dc "$f" | patch -d "$KERNEL_DIR" -p1 -N --fuzz=3 --no-backup-if-mismatch \
+  xz -dc "$f" | patch -d "$KERNEL_DIR" -p1 -N --fuzz=0 --no-backup-if-mismatch \
       -r "$PATCH_DIR/rej-4.14.$m.txt" >/dev/null 2>&1 || true
   got=$(cur_sub)
   if [ "$got" != "$m" ]; then
@@ -76,7 +76,7 @@ if [ "$(cur_sub)" -lt "$TARGET_SUB" ]; then
   git -C "$oe" diff --no-color "v4.14.336-openela" "v4.14.$TARGET_SUB-openela" \
     > "$PATCH_DIR/openela-336-$TARGET_SUB.diff"
   log "OpenELA 差异: $(wc -c < "$PATCH_DIR/openela-336-$TARGET_SUB.diff") 字节 / $(grep -c '^diff --git' "$PATCH_DIR/openela-336-$TARGET_SUB.diff") 个文件"
-  patch -d "$KERNEL_DIR" -p1 -N --fuzz=3 --no-backup-if-mismatch \
+  patch -d "$KERNEL_DIR" -p1 -N --fuzz=0 --no-backup-if-mismatch \
     -r "$PATCH_DIR/rej-openela.txt" < "$PATCH_DIR/openela-336-$TARGET_SUB.diff" >/dev/null 2>&1 || true
   got=$(cur_sub)
   if [ "$got" != "$TARGET_SUB" ]; then
