@@ -37,7 +37,8 @@ CROSS_COMPILE=${CROSS_COMPILE:-aarch64-linux-gnu-}
 # 如果环境里存在同名变量 LOCALVERSION，make 会继承它，导致后缀重复两遍。
 KERNEL_LOCALVERSION=${KERNEL_LOCALVERSION:-${LOCALVERSION:--perf-00252-g2f26b5917fd6}}
 unset LOCALVERSION
-EXPECTED_RELEASE=${EXPECTED_RELEASE:-4.14.186${KERNEL_LOCALVERSION}}
+# 留空 = 由 verify_vermagic 按源码树 Makefile 自动推导（支持 4.14.186/357）
+EXPECTED_RELEASE=${EXPECTED_RELEASE:-}
 ENABLE_EROFS=${ENABLE_EROFS:-1}
 ENABLE_KSU=${ENABLE_KSU:-0}
 JOBS=${JOBS:-$(nproc 2>/dev/null || echo 4)}
@@ -330,6 +331,13 @@ verify_vermagic() {
 
 	rel=$(cat "$OUT/include/config/kernel.release" 2>/dev/null || echo "")
 	[ -n "$rel" ] || { warn "读不到 kernel.release，跳过"; return 0; }
+
+	# 期望版本自动跟随源码树（4.14.186 / 4.14.357 都适用），
+	# 避免升级 LTS 后还硬拿 186 去比对。
+	if [ -z "${EXPECTED_RELEASE:-}" ]; then
+		_kv=$(sed -n 's/^\(VERSION\|PATCHLEVEL\|SUBLEVEL\) *= *//p' "$KERNEL_DIR/Makefile" | paste -sd. -)
+		EXPECTED_RELEASE="${_kv}${KERNEL_LOCALVERSION}"
+	fi
 
 	# 硬校验：release 必须逐字符等于预期值。
 	# 不能拿"编出来的 release"去比对"编出来的镜像"——那样自己跟自己对得上，

@@ -19,6 +19,10 @@ on:
         description: "放行符号版本 CRC 校验（出厂内核与开源树结构体布局不同，必须开）"
         type: boolean
         default: true
+      kernel_sublevel:
+        description: "目标 4.14.y 小版本（357=OpenELA 最新；336=kernel.org 最后一版；186=不做升级）"
+        required: false
+        default: "357"
       diag_only:
         description: "只做配置诊断（生成 .config 并列出与原厂差异），不编译"
         type: boolean
@@ -40,6 +44,7 @@ jobs:
       # 用同名环境变量会让版本后缀重复两遍。
       KERNEL_LOCALVERSION: ${{ inputs.localversion }}
       RELAX_MODVERSIONS: ${{ inputs.relax_modversions && '1' || '0' }}
+      KERNEL_SUBLEVEL: ${{ inputs.kernel_sublevel }}
 
     steps:
       - name: 检出本仓库
@@ -95,8 +100,24 @@ jobs:
           rm -rf kernel/.git
           du -sh kernel
 
+      - name: 升级 LTS 到 4.14.${{ inputs.kernel_sublevel }}
+        if: inputs.kernel_sublevel != '186'
+        run: |
+          set -e
+          TARGET_SUB="$KERNEL_SUBLEVEL" KERNEL_DIR=./kernel sh scripts/upgrade_414y.sh
+          # 结果回读：Makefile 的 SUBLEVEL 必须真的到了目标值
+          got=$(sed -n 's/^SUBLEVEL *= *//p' kernel/Makefile | head -n1)
+          echo "SUBLEVEL=$got"
+          [ "$got" = "$KERNEL_SUBLEVEL" ] || { echo "LTS 升级失败"; exit 1; }
+
       - name: 修补厂端 Makefile（LTO 下的 duplicate symbol）
         run: sh scripts/patch_vendor.sh
+
+      - name: ABI 放行（vermagic 版本串 + 符号 CRC）
+        if: inputs.kernel_sublevel != '186'
+        run: |
+          set -e
+          RELAX_MODVERSIONS="$RELAX_MODVERSIONS" KERNEL_DIR=./kernel sh scripts/patch_lts_abi.sh
 
       - name: 移植 EROFS 驱动
         if: env.ENABLE_EROFS == '1'
@@ -179,6 +200,8 @@ jobs:
             echo "编译时间: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
             echo "内核 release: $(cat dist/kernel-release.txt)"
             echo "EROFS: $ENABLE_EROFS   KernelSU: $ENABLE_KSU"
+            echo "内核 SUBLEVEL: $KERNEL_SUBLEVEL"
+            echo "LTS 被拒 hunk 落点数: $(grep -ch '^+++' /tmp/patches-414y/rej-*.txt 2>/dev/null | paste -sd+ - | bc 2>/dev/null || echo 0)"
             echo "基础 config: $(wc -l < configs/base.config) 行（原厂 IKCFG 提取，非 defconfig）"
             echo "EROFS 生效: $(grep -c '^CONFIG_EROFS_FS=y' dist/config.txt)"
             echo "MODVERSIONS: $(grep -c '^CONFIG_MODVERSIONS=y' dist/config.txt)"
