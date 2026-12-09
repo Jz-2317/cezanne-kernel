@@ -27,3 +27,13 @@ mm/page_alloc.c
 mm/page_io.c
 mm/rmap.c
 net/core/filter.c
+net/core/net-procfs.c
+net/ipv4/ip_input.c
+net/ipv4/route.c
+net/ipv4/tcp_output.c
+net/ipv6/ip6_input.c
+net/ipv6/ip6_output.c
+net/ipv6/netfilter/nf_socket_ipv6.c
+net/packet/af_packet.c
+net/xfrm/xfrm_policy.c
+security/security.c
