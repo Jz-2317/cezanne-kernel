@@ -2,4 +2,9 @@
 drivers/md/
 drivers/char/
 drivers/android/
+kernel/events/
+include/linux/perf_event.h
 include/linux/device-mapper.h
+fs/eventpoll.c
+fs/coredump.c
+fs/exec.c
