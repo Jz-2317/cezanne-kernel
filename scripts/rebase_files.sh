@@ -1,6 +1,16 @@
 #!/bin/sh
-# 逐文件三路合并：上游 357 + 小米改动（base=上游 186, ours=上游 357, theirs=小米 186）
-# 冲突时取上游 357（保证与 357 头文件自洽）。
+# ---------------------------------------------------------------------------
+# 逐文件三路合并：把小米 cezanne 的改动 rebase 到上游 4.14.357 上。
+#   base   = 上游 4.14.186（/tmp/u186）
+#   ours   = 上游 4.14.357（OpenELA tag）
+#   theirs = 小米 cezanne-r-oss 4.14.186（kernel.orig）
+#
+# 冲突策略（2026-12-10 修）：
+#   普通代码文件冲突 → 取上游 357（与 357 头文件自洽，避免 no member/implicit declaration）
+#   构建机制文件冲突 → 取小米版！因为 CONFIG_LTO_CLANG / CFI_CLANG / recordmcount 的
+#     LTO 改造是小米 backport 的，上游 4.14 根本没有；取上游会把 LTO/CFI 整段删掉，
+#     而 vendor .ko 依赖 __cfi_slowpath，没有 CFI 就全部拒载。
+# ---------------------------------------------------------------------------
 set -eu
 
 log() { printf '\n==> %s\n' "$*"; }
@@ -16,7 +26,7 @@ U186=${U186:-/tmp/u186}
 [ -d "$OE" ] || { echo "[error] 缺 OpenELA 仓库 $OE"; exit 1; }
 
 if [ ! -f "$U186/Makefile" ]; then
-  log "下载上游 4.14.186 源码（作为合并基线）"
+  log "下载上游 4.14.186 源码（合并基线）"
   if [ ! -s /tmp/u186.tar.xz ]; then
     curl -fsSL --retry 5 --retry-delay 3 -o /tmp/u186.tar.xz \
       https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-4.14.186.tar.xz
@@ -25,7 +35,21 @@ if [ ! -f "$U186/Makefile" ]; then
   tar -xJf /tmp/u186.tar.xz -C "$U186" --strip-components=1
 fi
 
-ok=0; merged_with_conflict=0; missing=0
+# 构建机制类文件：冲突时保留小米版（LTO/CFI/链接脚本/配置项）
+is_build_machinery() {
+  case "$1" in
+    Kconfig|*Kconfig) return 0 ;;
+    */Kconfig) return 0 ;;
+    include/asm-generic/vmlinux.lds.h) return 0 ;;
+    *vmlinux.lds.S) return 0 ;;
+    *.lds) return 0 ;;
+    scripts/*) return 0 ;;
+    kernel/module.c) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+ok=0; up=0; mi=0; missing=0
 while IFS= read -r f || [ -n "$f" ]; do
   case "$f" in ''|'#'*) continue ;; esac
   if [ ! -f "$U186/$f" ] || [ ! -f "$ORIG_DIR/$f" ]; then
@@ -37,10 +61,23 @@ while IFS= read -r f || [ -n "$f" ]; do
   if git merge-file -p /tmp/_ours /tmp/_base /tmp/_theirs > /tmp/_merged 2>/dev/null; then
     cp /tmp/_merged "$KERNEL_DIR/$f"; ok=$((ok+1))
   else
-    cp /tmp/_ours "$KERNEL_DIR/$f"
-    merged_with_conflict=$((merged_with_conflict+1))
-    echo "  [conflict→上游] $f"
+    if is_build_machinery "$f"; then
+      cp /tmp/_theirs "$KERNEL_DIR/$f"; mi=$((mi+1))
+      echo "  [conflict→小米(构建机制)] $f"
+    else
+      cp /tmp/_ours "$KERNEL_DIR/$f"; up=$((up+1))
+      echo "  [conflict→上游] $f"
+    fi
   fi
 done < "$LIST"
 
-log "三路合并完成：干净 $ok，冲突取上游 $merged_with_conflict，缺失 $missing"
+log "三路合并完成：干净 $ok，冲突→上游 $up，冲突→小米 $mi，缺失 $missing"
+
+# 结果校验：LTO/CFI 必须还在，否则 vendor .ko 会拒载
+for sym in LTO_CLANG CFI_CLANG; do
+  if grep -q "config $sym" "$KERNEL_DIR/arch/Kconfig" 2>/dev/null; then
+    echo "  [ok] arch/Kconfig 保留 $sym"
+  else
+    echo "  [warn] arch/Kconfig 里没有 $sym —— LTO/CFI 可能丢了"
+  fi
+done
