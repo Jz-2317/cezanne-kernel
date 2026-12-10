@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       kernel_pin:
-        description: "内核仓库 pin（默认 PixelOS 17 用的那个 commit）"
+        description: "内核仓库 pin"
         required: false
         default: "2ad22b3876ada166819c740d3b9f990c678db7fd"
 
@@ -25,7 +25,7 @@ jobs:
             device-tree-compiler flex git kmod libelf-dev libssl-dev lz4 lzop python3 \
             rsync unzip xz-utils zip binutils-aarch64-linux-gnu gcc-aarch64-linux-gnu
 
-      - name: Clang r416183b（PixelOS 17 用的版本）
+      - name: Clang r416183b
         run: |
           set -euo pipefail
           mkdir -p clang
@@ -41,44 +41,56 @@ jobs:
           mkdir kernel && cd kernel
           git init -q .
           git remote add origin https://github.com/mt6873-dev/android_kernel_xiaomi_mt6875.git
-          git fetch -q --depth=1 origin "${{ inputs.kernel_pin }}"
+          git fetch -q --depth=1 origin $PIN
           git checkout -q FETCH_HEAD
           grep -E '^(VERSION|PATCHLEVEL|SUBLEVEL|EXTRAVERSION) ' Makefile
+        env:
+          PIN: ${{ inputs.kernel_pin }}
 
-      - name: 应用 A17 适配补丁（50 个文件）
+      - name: 应用 A17 适配补丁
         run: |
           set -e
           cd kernel
           git apply -p1 --whitespace=nowarn ../patches/kernel__xiaomi__mt6885.patch
-          echo '补丁应用完成'
+          echo patched
           git diff --stat | tail -3
 
       - name: 配置
         run: |
           set -e
-          export PATH="$PWD/clang/bin:$PATH"
+          export PATH=$PWD/clang/bin:$PATH
           cd kernel
           make O=out ARCH=arm64 vendor/cezanne_user_defconfig
           grep -E '^CONFIG_(EROFS_FS|MODVERSIONS|SMP|PREEMPT)=' out/.config || true
 
-      - name: 编译
+      - name: 编译内核
         run: |
           set -e
-          export PATH="$PWD/clang/bin:$PATH"
+          export PATH=$PWD/clang/bin:$PATH
           cd kernel
-          make O=out ARCH=arm64 -j"$(nproc)" LLVM=1 LLVM_IAS=1 2>&1 | tail -40
+          make O=out ARCH=arm64 -j$(nproc) LLVM=1 LLVM_IAS=1 2>&1 | tail -30
+
+      - name: 编译模块
+        run: |
+          set -e
+          export PATH=$PWD/clang/bin:$PATH
+          cd kernel
+          make O=out ARCH=arm64 -j$(nproc) LLVM=1 LLVM_IAS=1 modules 2>&1 | tail -20
 
       - name: 收集产物
         if: success()
         run: |
           set -e
-          mkdir -p dist
+          mkdir -p dist/modules
           B=kernel/out/arch/arm64/boot
           for f in Image Image.gz Image.gz-dtb dtb.img; do [ -f "$B/$f" ] && cp "$B/$f" dist/ || true; done
           [ -f kernel/out/System.map ] && cp kernel/out/System.map dist/ || true
           cp kernel/out/.config dist/config.txt || true
           cat kernel/out/include/config/kernel.release > dist/kernel-release.txt || true
-          { echo "pin: ${{ inputs.kernel_pin }}"; cat dist/kernel-release.txt; } > dist/BUILD-INFO.txt
+          cd kernel/out
+          find . -name '*.ko' -exec cp --parents {} ../../dist/modules/ \;
+          cd ../..
+          echo ko=$(find dist/modules -name '*.ko' | wc -l)
           ls -lh dist
 
       - name: 上传产物
