@@ -35,6 +35,17 @@ if [ ! -f "$U186/Makefile" ]; then
   tar -xJf /tmp/u186.tar.xz -C "$U186" --strip-components=1
 fi
 
+# 上游 357 整棵树一次性落盘（用 git archive 一次取全部 blob）
+# 之前用逐文件 git show，fs/ 这种上千文件的目录要发上千次网络请求，一步十几分钟。
+U357=${U357:-/tmp/u357}
+if [ ! -f "$U357/Makefile" ]; then
+  log "上游 4.14.357 树落盘（git archive，一次取完）"
+  rm -rf "$U357"
+  mkdir -p "$U357"
+  git -C "$OE" archive --format=tar "$TAG" | tar -x -C "$U357"
+  log "上游 357 树: $(du -sh "$U357" | cut -f1)"
+fi
+
 # 构建机制类文件：冲突时保留小米版（LTO/CFI/链接脚本/配置项）
 is_build_machinery() {
   case "$1" in
@@ -55,7 +66,7 @@ while IFS= read -r f || [ -n "$f" ]; do
   if [ ! -f "$U186/$f" ] || [ ! -f "$ORIG_DIR/$f" ]; then
     echo "  [miss] $f"; missing=$((missing+1)); continue
   fi
-  git -C "$OE" show "$TAG:$f" > /tmp/_ours 2>/dev/null || { echo "  [tag-miss] $f"; missing=$((missing+1)); continue; }
+  cp "$U357/$f" /tmp/_ours 2>/dev/null || { echo "  [tag-miss] $f"; missing=$((missing+1)); continue; }
   cp "$U186/$f" /tmp/_base
   cp "$ORIG_DIR/$f" /tmp/_theirs
   if git merge-file -p /tmp/_ours /tmp/_base /tmp/_theirs > /tmp/_merged 2>/dev/null; then
@@ -98,17 +109,17 @@ if [ -f "$FU" ]; then
         cnt=0
         while IFS= read -r p; do
           [ -n "$p" ] || continue
-          if git -C "$OE" show "$TAG:$p" > /tmp/_u 2>/dev/null; then
-            mkdir -p "$(dirname "$KERNEL_DIR/$p")"; cp /tmp/_u "$KERNEL_DIR/$p"; cnt=$((cnt+1))
+          if [ -f "$U357/$p" ]; then
+            mkdir -p "$(dirname "$KERNEL_DIR/$p")"; cp "$U357/$p" "$KERNEL_DIR/$p"; cnt=$((cnt+1))
           fi
         done <<EOF_FUL
-$(git -C "$OE" ls-tree -r --name-only "$TAG" -- "$f" 2>/dev/null)
+$(cd "$U357" && find "$f" -type f 2>/dev/null)
 EOF_FUL
         echo "  [FU-dir] $f -> $cnt 个文件"; n=$((n+cnt))
         ;;
       *)
-        if git -C "$OE" show "$TAG:$f" > /tmp/_u 2>/dev/null; then
-          mkdir -p "$(dirname "$KERNEL_DIR/$f")"; cp /tmp/_u "$KERNEL_DIR/$f"; n=$((n+1))
+        if [ -f "$U357/$f" ]; then
+          mkdir -p "$(dirname "$KERNEL_DIR/$f")"; cp "$U357/$f" "$KERNEL_DIR/$f"; n=$((n+1))
         else echo "  [FU-miss] $f"; fi
         ;;
     esac
