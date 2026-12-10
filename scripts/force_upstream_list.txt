@@ -1,10 +1,19 @@
 # 强制取上游 4.14.357 版（目录以 / 结尾 = 只覆盖上游存在、小米改过的文件）
+# fs 整层必须同代：fs.h / fscrypt.h / ext4 / f2fs / eventpoll 互相咬合
+fs/
+include/linux/fs.h
+include/linux/fscrypt.h
+include/linux/pagemap.h
+include/linux/buffer_head.h
+include/linux/dcache.h
+include/linux/namei.h
+include/linux/quota.h
+include/linux/iversion.h
+include/linux/xattr.h
+include/linux/mpage.h
 drivers/md/
 drivers/char/
 drivers/android/
 kernel/events/
 include/linux/perf_event.h
 include/linux/device-mapper.h
-fs/eventpoll.c
-fs/coredump.c
-fs/exec.c

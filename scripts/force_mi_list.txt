@@ -1,8 +1,6 @@
-# 强制保留小米 4.14.186 版（目录以 / 结尾 = 整棵子树，只覆盖小米改过的文件）
-# 规则：同一子系统的 .c 与 .h 必须同代
+# 强制保留小米 4.14.186 版（目录以 / 结尾 = 整棵子树）
 include/trace/events/sched.h
 include/linux/spi/spi.h
-include/linux/fscrypt.h
 drivers/usb/host/
 drivers/mmc/
 drivers/scsi/ufs/
@@ -10,6 +8,3 @@ drivers/spi/
 drivers/gpu/drm/mediatek/
 drivers/usb/gadget/function/
 drivers/media/platform/mtk-vcodec/
-fs/crypto/
-fs/ext4/
-fs/attr.c
