@@ -1,0 +1,4 @@
+# 与 357 头文件必然冲突、且小米改动不值得保留的核心文件 → 取上游 357
+drivers/scsi/ufs/ufshcd.c
+drivers/md/dm-verity-target.c
+drivers/mmc/core/block.c

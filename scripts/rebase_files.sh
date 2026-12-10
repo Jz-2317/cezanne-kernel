@@ -81,3 +81,32 @@ for sym in LTO_CLANG CFI_CLANG; do
     echo "  [warn] arch/Kconfig 里没有 $sym —— LTO/CFI 可能丢了"
   fi
 done
+
+# ---- 2026-12-10 追加：两张强制名单（合并不动它们）----
+# force_upstream：小米版与 357 头必然打架的核心文件 → 直接取上游 357
+# force_mi      ：小米专有文件/头 → 直接保留小米版
+SELF_ROOT=$(cd "$(dirname "$0")/.." && pwd)
+FU=${FU:-$SELF_ROOT/scripts/force_upstream_list.txt}
+FM=${FM:-$SELF_ROOT/scripts/force_mi_list.txt}
+
+if [ -f "$FU" ]; then
+  n=0
+  while IFS= read -r f || [ -n "$f" ]; do
+    case "$f" in ''|'#'*) continue ;; esac
+    if git -C "$OE" show "$TAG:$f" > /tmp/_u 2>/dev/null; then
+      mkdir -p "$(dirname "$KERNEL_DIR/$f")"; cp /tmp/_u "$KERNEL_DIR/$f"; n=$((n+1))
+    else echo "  [FU-miss] $f"; fi
+  done < "$FU"
+  log "强制取上游 357：$n 个文件"
+fi
+
+if [ -f "$FM" ]; then
+  n=0
+  while IFS= read -r f || [ -n "$f" ]; do
+    case "$f" in ''|'#'*) continue ;; esac
+    if [ -f "$ORIG_DIR/$f" ]; then
+      mkdir -p "$(dirname "$KERNEL_DIR/$f")"; cp "$ORIG_DIR/$f" "$KERNEL_DIR/$f"; n=$((n+1))
+    else echo "  [FM-miss] $f"; fi
+  done < "$FM"
+  log "强制保留小米版：$n 个文件"
+fi

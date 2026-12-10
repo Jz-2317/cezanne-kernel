@@ -1,0 +1,6 @@
+# 小米专有：靠它自己的头/实现才自洽，取上游会缺文件 → 保留小米版
+include/trace/events/sched.h
+drivers/char/random.c
+drivers/media/platform/mtk-vcodec/mtk_vcodec_enc_drv.c
+drivers/spi/spi-mt65xx.c
+include/linux/spi/spi.h
