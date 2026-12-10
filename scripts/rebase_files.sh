@@ -93,9 +93,25 @@ if [ -f "$FU" ]; then
   n=0
   while IFS= read -r f || [ -n "$f" ]; do
     case "$f" in ''|'#'*) continue ;; esac
-    if git -C "$OE" show "$TAG:$f" > /tmp/_u 2>/dev/null; then
-      mkdir -p "$(dirname "$KERNEL_DIR/$f")"; cp /tmp/_u "$KERNEL_DIR/$f"; n=$((n+1))
-    else echo "  [FU-miss] $f"; fi
+    case "$f" in
+      */)
+        cnt=0
+        while IFS= read -r p; do
+          [ -n "$p" ] || continue
+          if git -C "$OE" show "$TAG:$p" > /tmp/_u 2>/dev/null; then
+            mkdir -p "$(dirname "$KERNEL_DIR/$p")"; cp /tmp/_u "$KERNEL_DIR/$p"; cnt=$((cnt+1))
+          fi
+        done <<EOF_FUL
+$(git -C "$OE" ls-tree -r --name-only "$TAG" -- "$f" 2>/dev/null)
+EOF_FUL
+        echo "  [FU-dir] $f -> $cnt 个文件"; n=$((n+cnt))
+        ;;
+      *)
+        if git -C "$OE" show "$TAG:$f" > /tmp/_u 2>/dev/null; then
+          mkdir -p "$(dirname "$KERNEL_DIR/$f")"; cp /tmp/_u "$KERNEL_DIR/$f"; n=$((n+1))
+        else echo "  [FU-miss] $f"; fi
+        ;;
+    esac
   done < "$FU"
   log "强制取上游 357：$n 个文件"
 fi
@@ -104,9 +120,28 @@ if [ -f "$FM" ]; then
   n=0
   while IFS= read -r f || [ -n "$f" ]; do
     case "$f" in ''|'#'*) continue ;; esac
-    if [ -f "$ORIG_DIR/$f" ]; then
-      mkdir -p "$(dirname "$KERNEL_DIR/$f")"; cp "$ORIG_DIR/$f" "$KERNEL_DIR/$f"; n=$((n+1))
-    else echo "  [FM-miss] $f"; fi
+    case "$f" in
+      */)
+        # 目录：整棵子树保留小米版（同一子系统的 .c 与 .h 必须同代）
+        if [ -d "$ORIG_DIR/$f" ]; then
+          cnt=0
+          while IFS= read -r p; do
+            mkdir -p "$(dirname "$KERNEL_DIR/$p")"
+            cp "$ORIG_DIR/$p" "$KERNEL_DIR/$p"
+            cnt=$((cnt+1))
+          done <<EOF_DIR
+$(cd "$ORIG_DIR" && find "$f" -type f)
+EOF_DIR
+          echo "  [FM-dir] $f -> $cnt 个文件"
+          n=$((n+cnt))
+        else echo "  [FM-dir miss] $f"; fi
+        ;;
+      *)
+        if [ -f "$ORIG_DIR/$f" ]; then
+          mkdir -p "$(dirname "$KERNEL_DIR/$f")"; cp "$ORIG_DIR/$f" "$KERNEL_DIR/$f"; n=$((n+1))
+        else echo "  [FM-miss] $f"; fi
+        ;;
+    esac
   done < "$FM"
   log "强制保留小米版：$n 个文件"
 fi

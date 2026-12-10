@@ -1,4 +1,5 @@
-# 与 357 头文件必然冲突、且小米改动不值得保留的核心文件 → 取上游 357
-drivers/scsi/ufs/ufshcd.c
-drivers/md/dm-verity-target.c
-drivers/mmc/core/block.c
+# 强制取上游 4.14.357 版（目录以 / 结尾 = 只覆盖上游存在、小米改过的文件）
+drivers/md/
+drivers/char/
+drivers/android/
+include/linux/device-mapper.h
