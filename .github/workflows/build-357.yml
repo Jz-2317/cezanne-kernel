@@ -62,6 +62,13 @@ jobs:
           curl -LSs https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/dev/kernel/setup.sh | bash -s v3.4.2
           ls -d KernelSU* >/dev/null && echo ksu-tree-ok
 
+          # 4.14 没有 syscall_fn_t（KernelSU-Next v3.4.2 直接用了它），补一个与 arm64 sys_call_ptr_t 等价的 typedef
+          if ! grep -rq "syscall_fn_t" include/linux/syscalls.h arch/arm64/include/asm/syscall.h 2>/dev/null; then
+            H=KernelSU-Next/kernel/hook/syscall_hook.h; [ -f "$H" ] || H=drivers/kernelsu/hook/syscall_hook.h
+            sed -i '1i #ifndef syscall_fn_t\ntypedef asmlinkage long (*syscall_fn_t)(const struct pt_regs *);\n#endif' "$H"
+            echo shim-added
+          fi
+
       - name: 配置
         run: |
           set -e
@@ -75,7 +82,7 @@ jobs:
 
       - name: 编译内核
         run: |
-          set -e
+          set -e -o pipefail
           export PATH=$PWD/clang/bin:$PATH
           cd kernel
           make O=out ARCH=arm64 -j$(nproc) LLVM=1 LLVM_IAS=1 2>&1 | tail -30
