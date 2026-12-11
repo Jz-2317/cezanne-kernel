@@ -126,13 +126,13 @@ jobs:
           find kernel -name '*.rej' -o -name '*.orig' | head -50 > diag/rej.txt || true
           ls -l diag || true
 
-     - name: 上传失败现场
-       if: failure()
-       uses: actions/upload-artifact@v4
-       with:
-         name: diag-357
-         path: diag/
-         if-no-files-found: ignore
+      - name: 上传失败现场
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diag-357
+          path: diag/
+          if-no-files-found: ignore
 
       - name: 上传编译日志
         if: always()
