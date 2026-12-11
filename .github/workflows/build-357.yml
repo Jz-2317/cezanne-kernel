@@ -77,6 +77,7 @@ jobs:
           make O=out ARCH=arm64 vendor/cezanne_user_defconfig
           ./scripts/config --file out/.config -e KSU -e KSU_FEATURE_ADBROOT -e KSU_LSM_SECURITY_HOOKS || true
           make O=out ARCH=arm64 olddefconfig >/dev/null
+          grep -q '^CONFIG_KSU=y' out/.config || echo 'CONFIG_KSU=y' >> out/.config
           grep -E '^CONFIG_(EROFS_FS|MODVERSIONS|SMP|PREEMPT)=' out/.config || true
           grep -E '^CONFIG_(KSU|KSU_FEATURE_ADBROOT|LOCALVERSION)=' out/.config || true
 
@@ -85,7 +86,7 @@ jobs:
           set -e -o pipefail
           export PATH=$PWD/clang/bin:$PATH
           cd kernel
-          make O=out ARCH=arm64 -j$(nproc) LLVM=1 LLVM_IAS=1 2>&1 | tail -30
+          make O=out ARCH=arm64 -j$(nproc) LLVM=1 LLVM_IAS=1 2>&1 | tee /tmp/build357.log | tail -30
 
       - name: 编译模块
         run: |
@@ -125,10 +126,18 @@ jobs:
           find kernel -name '*.rej' -o -name '*.orig' | head -50 > diag/rej.txt || true
           ls -l diag || true
 
-      - name: 上传失败现场
-        if: failure()
+     - name: 上传失败现场
+       if: failure()
+       uses: actions/upload-artifact@v4
+       with:
+         name: diag-357
+         path: diag/
+         if-no-files-found: ignore
+
+      - name: 上传编译日志
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: diag-357
-          path: diag/
+          name: build-log-357
+          path: /tmp/build357.log
           if-no-files-found: ignore
