@@ -75,6 +75,12 @@ jobs:
             echo pgtable-shim-added
           fi
 
+          # KSU-Next 部分源文件没 include uaccess（strncpy_from_user 等隐式声明），统一补上
+          for f in $(find KernelSU-Next/kernel -name '*.c' 2>/dev/null); do
+            grep -q 'linux/uaccess.h' "$f" || sed -i '1i #include <linux/uaccess.h>' "$f"
+          done
+          echo uaccess-includes-done
+
       - name: 配置
         run: |
           set -e
