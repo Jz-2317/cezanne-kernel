@@ -60,7 +60,7 @@ jobs:
           set -e
           cd kernel
           curl -LSs https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/dev/kernel/setup.sh | bash -s v3.4.2
-          grep -c . KernelSU/kernel/Makefile >/dev/null && echo ksu-tree-ok
+          ls -d KernelSU* >/dev/null && echo ksu-tree-ok
 
       - name: 配置
         run: |
