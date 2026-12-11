@@ -55,13 +55,23 @@ jobs:
           echo patched
           git diff --stat | tail -3
 
+      - name: 集成 KernelSU
+        run: |
+          set -e
+          cd kernel
+          curl -LSs https://raw.githubusercontent.com/rsuntk/KernelSU/master/kernel/setup.sh | bash -s master
+          grep -c . KernelSU/kernel/Makefile >/dev/null && echo ksu-tree-ok
+
       - name: 配置
         run: |
           set -e
           export PATH=$PWD/clang/bin:$PATH
           cd kernel
           make O=out ARCH=arm64 vendor/cezanne_user_defconfig
+          ./scripts/config --file out/.config -e KSU -e KSU_FEATURE_ADBROOT -e KSU_LSM_SECURITY_HOOKS || true
+          make O=out ARCH=arm64 olddefconfig >/dev/null
           grep -E '^CONFIG_(EROFS_FS|MODVERSIONS|SMP|PREEMPT)=' out/.config || true
+          grep -E '^CONFIG_(KSU|KSU_FEATURE_ADBROOT|LOCALVERSION)=' out/.config || true
 
       - name: 编译内核
         run: |
