@@ -88,6 +88,9 @@ jobs:
             echo patch-memory-shim-added
           fi
 
+          # KSU-Next 的 file_wrapper 用了 4.14 没有的 iopoll/remap_file_range/fadvise
+          python3 ../scripts/ksu414_compat.py .
+
       - name: 配置
         run: |
           set -e
@@ -103,7 +106,7 @@ jobs:
       - name: 编译内核
         run: |
           set -e -o pipefail
-          export KCFLAGS="-Wno-error=implicit-function-declaration -Wno-implicit-function-declaration"
+          export KCFLAGS="-Wno-error=implicit-function-declaration -Wno-implicit-function-declaration -Wno-error=unused-function -Wno-error=unused-variable"
           export PATH=$PWD/clang/bin:$PATH
           cd kernel
           make O=out ARCH=arm64 -j$(nproc) LLVM=1 LLVM_IAS=1 2>&1 | tee /tmp/build357.log | tail -30
