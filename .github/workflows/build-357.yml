@@ -69,6 +69,12 @@ jobs:
             echo shim-added
           fi
 
+          # 4.14 没有 linux/pgtable.h（KernelSU-Next sucompat.c 直接 include），补一个转发头
+          if [ ! -f include/linux/pgtable.h ]; then
+            printf '#ifndef _LINUX_PGTABLE_SHIM\n#define _LINUX_PGTABLE_SHIM\n#include <asm/pgtable.h>\n#endif\n' > include/linux/pgtable.h
+            echo pgtable-shim-added
+          fi
+
       - name: 配置
         run: |
           set -e
