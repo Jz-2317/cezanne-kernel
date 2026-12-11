@@ -59,14 +59,14 @@ jobs:
         run: |
           set -e
           cd kernel
-          curl -LSs https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/dev/kernel/setup.sh | bash -s v3.4.2
-          ls -d KernelSU* >/dev/null && echo ksu-tree-ok
+          # 换 SukiSU-Ultra（声称支持 4.14 老内核，且有配套管理器 APK）
+          curl -LSs https://raw.githubusercontent.com/SukiSU-Ultra/SukiSU-Ultra/main/kernel/setup.sh | bash -s main
+          ls -d KernelSU* SukiSU* 2>/dev/null && echo ksu-tree-ok
 
           # 4.14 没有 syscall_fn_t（KernelSU-Next v3.4.2 直接用了它），补一个与 arm64 sys_call_ptr_t 等价的 typedef
           if ! grep -rq "syscall_fn_t" include/linux/syscalls.h arch/arm64/include/asm/syscall.h 2>/dev/null; then
-            H=KernelSU-Next/kernel/hook/syscall_hook.h; [ -f "$H" ] || H=drivers/kernelsu/hook/syscall_hook.h
-            sed -i '1i #ifndef syscall_fn_t\ntypedef asmlinkage long (*syscall_fn_t)(const struct pt_regs *);\n#endif' "$H"
-            echo shim-added
+            H=$(ls KernelSU*/kernel/hook/syscall_hook.h 2>/dev/null | head -1)
+            [ -n "$H" ] && [ -f "$H" ] && sed -i '1i #ifndef syscall_fn_t\ntypedef asmlinkage long (*syscall_fn_t)(const struct pt_regs *);\n#endif' "$H" && echo shim-added || echo shim-skipped
           fi
 
           # 4.14 没有 linux/pgtable.h（KernelSU-Next sucompat.c 直接 include），补一个转发头
