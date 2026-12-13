@@ -69,9 +69,12 @@ jobs:
           set -e
           cd kernel
           git apply -p1 --whitespace=nowarn ../patches/clone3-4.14.patch
+          git apply -p1 --whitespace=nowarn ../patches/clone3-tls-4.14.patch
           echo clone3-patched
           grep -n '__NR_clone3' include/uapi/asm-generic/unistd.h
           grep -n 'SYSCALL_DEFINE2(clone3' kernel/fork.c
+          grep -n 'copy_thread_tls' arch/arm64/kernel/process.c | head -2
+          grep -n 'HAVE_COPY_THREAD_TLS' arch/arm64/Kconfig
 
       - name: 集成 KernelSU
         if: inputs.enable_ksu
