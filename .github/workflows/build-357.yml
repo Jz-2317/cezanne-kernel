@@ -7,6 +7,10 @@ on:
         description: "内核仓库 pin"
         required: false
         default: "2ad22b3876ada166819c740d3b9f990c678db7fd"
+      enable_ksu:
+        description: "集成 KernelSU（首启验证建议关闭）"
+        type: boolean
+        default: false
   push:
     branches: [ main ]
     paths:
@@ -70,6 +74,7 @@ jobs:
           grep -n 'SYSCALL_DEFINE2(clone3' kernel/fork.c
 
       - name: 集成 KernelSU
+        if: inputs.enable_ksu
         run: |
           set -e
           cd kernel
@@ -87,6 +92,12 @@ jobs:
           if [ ! -f include/linux/pgtable.h ]; then
             printf '#ifndef _LINUX_PGTABLE_SHIM\n#define _LINUX_PGTABLE_SHIM\n#include <asm/pgtable.h>\n#endif\n' > include/linux/pgtable.h
             echo pgtable-shim-added
+          fi
+
+          # 5.4+ 的 MODULE_IMPORT_NS 在 4.14 没有定义，clang 会当成函数定义直接 error
+          if ! grep -rq 'define MODULE_IMPORT_NS' include/linux/module.h 2>/dev/null; then
+            printf '\n#ifndef MODULE_IMPORT_NS\n#define MODULE_IMPORT_NS(ns)\n#endif\n' >> include/linux/module.h
+            echo module-import-ns-shim
           fi
 
           # KSU-Next 部分源文件没 include uaccess（strncpy_from_user 等隐式声明），统一补上
