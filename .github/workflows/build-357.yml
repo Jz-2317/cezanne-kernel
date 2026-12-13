@@ -6,7 +6,11 @@ on:
       kernel_pin:
         description: "内核仓库 pin"
         required: false
-        default: "2ad22b3876ada166819c740d3b9f990c678db7fd"
+        default: "2ad22b3876ada166819c740d3b9f990c678db7fd"  push:
+    branches: [ main ]
+    paths:
+      - 'patches/**'
+      - '.github/workflows/build-357.yml'
 
 permissions:
   contents: read
