@@ -55,6 +55,15 @@ jobs:
           echo patched
           git diff --stat | tail -3
 
+      - name: 应用 clone3 回合补丁（Android 17 zygote 硬需求）
+        run: |
+          set -e
+          cd kernel
+          git apply -p1 --whitespace=nowarn ../patches/clone3-4.14.patch
+          echo clone3-patched
+          grep -n '__NR_clone3' include/uapi/asm-generic/unistd.h
+          grep -n 'SYSCALL_DEFINE2(clone3' kernel/fork.c
+
       - name: 集成 KernelSU
         run: |
           set -e

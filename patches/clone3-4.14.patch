@@ -1,0 +1,122 @@
+diff --git a/include/linux/syscalls.h b/include/linux/syscalls.h
+index 21ffed4..cc10517 100644
+--- a/include/linux/syscalls.h
++++ b/include/linux/syscalls.h
+@@ -875,6 +875,9 @@ asmlinkage long sys_fanotify_mark(int fanotify_fd, unsigned int flags,
+ asmlinkage long sys_syncfs(int fd);
+ 
+ asmlinkage long sys_fork(void);
++struct clone_args;
++asmlinkage long sys_clone3(const struct clone_args __user *uargs,
++				size_t size);
+ asmlinkage long sys_vfork(void);
+ #ifdef CONFIG_CLONE_BACKWARDS
+ asmlinkage long sys_clone(unsigned long, unsigned long, int __user *, unsigned long,
+diff --git a/include/uapi/asm-generic/unistd.h b/include/uapi/asm-generic/unistd.h
+index 395b994..ca68a66 100644
+--- a/include/uapi/asm-generic/unistd.h
++++ b/include/uapi/asm-generic/unistd.h
+@@ -736,6 +736,8 @@ __SYSCALL(__NR_statx,     sys_statx)
+ __SYSCALL(__NR_pidfd_send_signal, sys_pidfd_send_signal)
+ #define __NR_pidfd_open 434
+ __SYSCALL(__NR_pidfd_open, sys_pidfd_open)
++#define __NR_clone3 435
++__SYSCALL(__NR_clone3, sys_clone3)
+ #define __NR_close_range 436
+ __SYSCALL(__NR_close_range, sys_close_range)
+ #define __NR_epoll_pwait2 441
+diff --git a/include/uapi/linux/sched.h b/include/uapi/linux/sched.h
+index d9cc90a..325bd77 100644
+--- a/include/uapi/linux/sched.h
++++ b/include/uapi/linux/sched.h
+@@ -2,6 +2,8 @@
+ #ifndef _UAPI_LINUX_SCHED_H
+ #define _UAPI_LINUX_SCHED_H
+ 
++#include <linux/types.h>
++
+ /*
+  * cloning flags:
+  */
+@@ -31,6 +33,27 @@
+ #define CLONE_NEWNET		0x40000000	/* New network namespace */
+ #define CLONE_IO		0x80000000	/* Clone io context */
+ 
++/*
++ * clone3() argument structure (Linux 5.3 ABI, backported)
++ */
++#define CLONE_ARGS_SIZE_VER0 64
++#define CLONE_ARGS_SIZE_VER1 80
++#define CLONE_ARGS_SIZE_VER2 88
++
++struct clone_args {
++	__aligned_u64 flags;
++	__aligned_u64 pidfd;
++	__aligned_u64 child_tid;
++	__aligned_u64 parent_tid;
++	__aligned_u64 exit_signal;
++	__aligned_u64 stack;
++	__aligned_u64 stack_size;
++	__aligned_u64 tls;
++	__aligned_u64 set_tid;
++	__aligned_u64 set_tid_size;
++	__aligned_u64 cgroup;
++};
++
+ /*
+  * Scheduling policies
+  */
+diff --git a/kernel/fork.c b/kernel/fork.c
+index e5daa22..1861f8b 100644
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -2357,6 +2357,49 @@ pid_t kernel_thread(int (*fn)(void *), void *arg, unsigned long flags)
+ 		(unsigned long)arg, NULL, NULL, 0);
+ }
+ 
++/*
++ * clone3(): backported from Linux 5.3 for Android 17 zygote.
++ * 4.14 still has the six-argument _do_fork(), so the clone_args
++ * fields are translated back into the legacy parameters here.
++ * Fields this kernel cannot honour (pidfd/set_tid/cgroup) are
++ * rejected with -EINVAL instead of being silently ignored.
++ */
++SYSCALL_DEFINE2(clone3, const struct clone_args __user *, uargs, size_t, size)
++{
++	struct clone_args args;
++	unsigned long clone_flags;
++	int __user *parent_tidptr = NULL;
++	int __user *child_tidptr = NULL;
++
++	if (size < CLONE_ARGS_SIZE_VER0)
++		return -EINVAL;
++	if (size > sizeof(args))
++		size = sizeof(args);
++
++	memset(&args, 0, sizeof(args));
++	if (copy_from_user(&args, uargs, size))
++		return -EFAULT;
++
++	/* clone3 carries the exit signal in a separate field */
++	if (args.exit_signal & ~(u64)CSIGNAL)
++		return -EINVAL;
++
++	clone_flags = args.flags | (args.exit_signal & CSIGNAL);
++
++	if (clone_flags & CLONE_PIDFD)
++		return -EINVAL;
++	if (args.pidfd || args.set_tid || args.set_tid_size || args.cgroup)
++		return -EINVAL;
++
++	if (clone_flags & CLONE_PARENT_SETTID)
++		parent_tidptr = (int __user *)args.parent_tid;
++	if (clone_flags & (CLONE_CHILD_SETTID | CLONE_CHILD_CLEARTID))
++		child_tidptr = (int __user *)args.child_tid;
++
++	return _do_fork(clone_flags, args.stack, args.stack_size,
++			parent_tidptr, child_tidptr, args.tls);
++}
++
+ #ifdef __ARCH_WANT_SYS_FORK
+ SYSCALL_DEFINE0(fork)
+ {
